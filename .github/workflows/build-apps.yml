@@ -1,0 +1,93 @@
+name: Build Master Player Apps
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-apps.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android (móvil y Android TV)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create . --platforms=android --org com.masterplayer --project-name master_player
+      - name: Configure Android TV launcher
+        shell: python
+        run: |
+          from pathlib import Path
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          feature = '    <uses-feature android:name="android.software.leanback" android:required="false" />\\n'
+          if "android.software.leanback" not in s:
+              s = s.replace("<application", feature + "    <application", 1)
+          tv_filter = """                <intent-filter>
+                              <action android:name="android.intent.action.MAIN"/>
+                              <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                          </intent-filter>
+          """
+          if "LEANBACK_LAUNCHER" not in s:
+              s = s.replace("</activity>", tv_filter + "            </activity>", 1)
+          s = s.replace('android:label="master_player"', 'android:label="Master Player"')
+          p.write_text(s)
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build Android APK
+        run: flutter build apk --release
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-player-android-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows PC
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Windows project
+        run: flutter create . --platforms=windows --org com.masterplayer --project-name master_player
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build Windows app
+        run: flutter build windows --release
+      - name: Package Windows app
+        shell: pwsh
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/master-player-windows.zip
+      - name: Upload Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-player-windows
+          path: mobile/build/master-player-windows.zip
+          if-no-files-found: error
