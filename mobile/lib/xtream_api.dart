@@ -2,58 +2,44 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class XtreamApi {
-  XtreamApi({required this.server, required this.username, required this.password});
+  XtreamApi();
 
-  final String server;
-  final String username;
-  final String password;
+  // Set at build time:
+  // flutter build apk --dart-define=MASTER_PLAYER_API_URL=https://your-domain.example
+  static const _apiBase = String.fromEnvironment('MASTER_PLAYER_API_URL');
 
-  String get _base => server.trim().replaceAll(RegExp(r'/+$'), '');
-
-  Uri _uri([Map<String, String>? extra]) {
-    final uri = Uri.parse('$_base/player_api.php');
-    return uri.replace(queryParameters: {
-      'username': username,
-      'password': password,
-      ...?extra,
-    });
+  Uri _uri(String path, [Map<String, String>? query]) {
+    if (_apiBase.isEmpty) {
+      throw Exception('La aplicación todavía no tiene configurada la dirección del servicio Master Player.');
+    }
+    final base = _apiBase.replaceAll(RegExp(r'/+$'), '');
+    return Uri.parse('$base$path').replace(queryParameters: query);
   }
 
-  Future<Map<String, dynamic>> authenticate() async {
-    final response = await http.get(_uri()).timeout(const Duration(seconds: 20));
+  Future<void> authenticate() async {
+    final response = await http.get(_uri('/api/servers/primary'))
+        .timeout(const Duration(seconds: 25));
+    final body = jsonDecode(response.body);
     if (response.statusCode != 200) {
-      throw Exception('El servidor respondió con HTTP ${response.statusCode}.');
+      throw Exception(body is Map ? (body['error'] ?? 'No se pudo conectar al servidor.') : 'No se pudo conectar al servidor.');
     }
-    final data = jsonDecode(response.body);
-    if (data is! Map<String, dynamic> || data['user_info'] == null) {
-      throw Exception('Respuesta Xtream Codes no válida.');
-    }
-    final info = data['user_info'] as Map<String, dynamic>;
-    if (info['auth']?.toString() != '1') {
-      throw Exception('El proveedor rechazó el usuario o la contraseña.');
-    }
-    return info;
   }
 
-  Future<List<dynamic>> getItems(String action) async {
-    final response = await http.get(_uri({'action': action}))
-        .timeout(const Duration(seconds: 30));
+  Future<List<dynamic>> getItems(String type) async {
+    final response = await http.get(_uri('/api/catalog', {'type': type}))
+        .timeout(const Duration(seconds: 40));
+    final body = jsonDecode(response.body);
     if (response.statusCode != 200) {
-      throw Exception('No se pudo cargar el catálogo (HTTP ${response.statusCode}).');
+      throw Exception(body is Map ? (body['error'] ?? 'No se pudo cargar el contenido.') : 'No se pudo cargar el contenido.');
     }
-    final data = jsonDecode(response.body);
-    return data is List ? data : <dynamic>[];
+    return body is Map && body['items'] is List ? body['items'] as List<dynamic> : <dynamic>[];
   }
 
-  String liveUrl(Map<String, dynamic> item) {
-    final id = item['stream_id'].toString();
-    final ext = (item['container_extension'] ?? 'ts').toString();
-    return '$_base/live/$username/$password/$id.$ext';
-  }
+  String liveUrl(Map<String, dynamic> item) =>
+      _uri('/api/stream/live/${item['stream_id']}').toString();
 
-  String movieUrl(Map<String, dynamic> item) {
-    final id = item['stream_id'].toString();
-    final ext = (item['container_extension'] ?? 'mp4').toString();
-    return '$_base/movie/$username/$password/$id.$ext';
-  }
+  String movieUrl(Map<String, dynamic> item) =>
+      _uri('/api/stream/movie/${item['stream_id']}', {
+        'ext': (item['container_extension'] ?? 'mp4').toString(),
+      }).toString();
 }
