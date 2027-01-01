@@ -50,6 +50,7 @@ jobs:
           if "LEANBACK_LAUNCHER" not in s:
               s = s.replace("</activity>", tv_filter + "            </activity>", 1)
           s = s.replace('android:label="master_player"', 'android:label="Master Player"')
+          s = s.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
           p.write_text(s)
       - name: Install dependencies
         run: flutter pub get
