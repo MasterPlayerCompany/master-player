@@ -84,12 +84,24 @@ jobs:
         run: flutter pub get
       - name: Build Windows app
         run: flutter build windows --release --dart-define=MASTER_PLAYER_API_URL=${{ vars.MASTER_PLAYER_API_URL }}
-      - name: Package Windows app
+      - name: Package Windows app (ZIP portable)
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/master-player-windows.zip
-      - name: Upload Windows app
+        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/master-player-windows-portable.zip
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+      - name: Create Windows installer
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\\Inno Setup 6\\ISCC.exe" "windows\\installer.iss"'
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: master-player-windows
-          path: mobile/build/master-player-windows.zip
+          name: master-player-windows-installer
+          path: mobile/windows/Output/MasterPlayerSetup.exe
+          if-no-files-found: error
+      - name: Upload Windows portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-player-windows-portable
+          path: mobile/build/master-player-windows-portable.zip
           if-no-files-found: error
