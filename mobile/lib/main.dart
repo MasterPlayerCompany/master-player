@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:video_player/video_player.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'xtream_api.dart';
 
 const _storage = FlutterSecureStorage();
 const _purple = Color(0xFFA78BFA);
 
-void main() => runApp(const MasterPlayerApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  runApp(const MasterPlayerApp());
+}
 
 class MasterPlayerApp extends StatelessWidget {
   const MasterPlayerApp({super.key});
@@ -192,32 +197,31 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  late final VideoPlayerController _controller;
-  String? _error;
+  late final Player _player;
+  late final VideoController _videoController;
 
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-    _controller.initialize().then((_) {
-      if (mounted) setState(() {});
-      _controller.play();
-    }).catchError((_) {
-      if (mounted) setState(() => _error = 'No se pudo iniciar el vídeo. Comprueba el formato y los permisos del proveedor.');
-    });
+    _player = Player();
+    _videoController = VideoController(_player);
+    _player.open(Media(widget.url));
   }
 
   @override
-  void dispose() { _controller.dispose(); super.dispose(); }
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title)),
-    body: Center(child: _error != null ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))
-      : _controller.value.isInitialized ? AspectRatio(aspectRatio: _controller.value.aspectRatio, child: VideoPlayer(_controller))
-      : const CircularProgressIndicator()),
-    floatingActionButton: _controller.value.isInitialized ? FloatingActionButton(onPressed: () => setState(() {
-      _controller.value.isPlaying ? _controller.pause() : _controller.play();
-    }), child: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow)) : null,
+    body: Center(
+      child: Video(
+        controller: _videoController,
+        controls: AdaptiveVideoControls,
+      ),
+    ),
   );
 }
