@@ -175,7 +175,6 @@ class _AddServerScreenState extends State<AddServerScreen> {
       const SizedBox(height: 12), const Text('Tus datos se guardan de forma segura en este dispositivo.', style: TextStyle(color: Colors.white54, fontSize: 12)),
       const SizedBox(height: 24), SizedBox(height: 52, child: FilledButton.icon(onPressed: save, icon: const Icon(Icons.check_circle_outline), label: const Text('Guardar y continuar')))
     ])))));
-  }
 }
 
 class LoadingScreen extends StatefulWidget {
