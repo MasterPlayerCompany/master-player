@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, context: Context) {
   if (range) headers.set("Range", range);
 
   try {
-    const upstream = await fetch(upstreamUrl, { headers, cache: "no-store", signal: AbortSignal.timeout(60000) });
+    const upstream = await fetch(upstreamUrl, { headers, cache: "no-store" });
     if (!upstream.ok && upstream.status !== 206) {
       return NextResponse.json({ error: "El proveedor no pudo iniciar la reproducción." }, { status: 502 });
     }
