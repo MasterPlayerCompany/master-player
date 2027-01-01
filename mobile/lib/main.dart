@@ -1,157 +1,223 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:video_player/video_player.dart';
+import 'xtream_api.dart';
 
-void main() {
-  runApp(const MasterPlayerApp());
-}
+const _storage = FlutterSecureStorage();
+const _purple = Color(0xFFA78BFA);
+
+void main() => runApp(const MasterPlayerApp());
 
 class MasterPlayerApp extends StatelessWidget {
   const MasterPlayerApp({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Master Player',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFA78BFA),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF080910),
-        useMaterial3: true,
-      ),
-      home: const HomeScreen(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Master Player',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(seedColor: _purple, brightness: Brightness.dark),
+      scaffoldBackgroundColor: const Color(0xFF080910),
+      useMaterial3: true,
+    ),
+    home: const LoginScreen(),
+  );
 }
 
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _server = TextEditingController();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _restore(); }
+
+  Future<void> _restore() async {
+    final values = await Future.wait([
+      _storage.read(key: 'xtream_server'),
+      _storage.read(key: 'xtream_username'),
+      _storage.read(key: 'xtream_password'),
+    ]);
+    if (!mounted) return;
+    _server.text = values[0] ?? '';
+    _username.text = values[1] ?? '';
+    _password.text = values[2] ?? '';
+    if (_server.text.isNotEmpty && _username.text.isNotEmpty && _password.text.isNotEmpty) {
+      _connect();
+    }
+  }
+
+  Future<void> _connect() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final api = XtreamApi(server: _server.text.trim(), username: _username.text.trim(), password: _password.text);
+      await api.authenticate();
+      await _storage.write(key: 'xtream_server', value: _server.text.trim());
+      await _storage.write(key: 'xtream_username', value: _username.text.trim());
+      await _storage.write(key: 'xtream_password', value: _password.text);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => CatalogScreen(api: api)));
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() { _server.dispose(); _username.dispose(); _password.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 480),
+      child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(28), children: [
+        const Icon(Icons.play_circle_fill_rounded, size: 66, color: _purple),
+        const SizedBox(height: 14),
+        const Text('MASTER PLAYER', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        const SizedBox(height: 8),
+        const Text('Conecta tu proveedor Xtream Codes', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+        const SizedBox(height: 32),
+        TextField(controller: _server, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL del servidor', hintText: 'http://servidor:puerto', prefixIcon: Icon(Icons.dns_outlined), border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+        TextField(controller: _username, decoration: const InputDecoration(labelText: 'Usuario', prefixIcon: Icon(Icons.person_outline), border: OutlineInputBorder())),
+        const SizedBox(height: 14),
+        TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña', prefixIcon: Icon(Icons.lock_outline), border: OutlineInputBorder())),
+        if (_error != null) ...[const SizedBox(height: 14), Text(_error!, style: const TextStyle(color: Colors.redAccent))],
+        const SizedBox(height: 22),
+        SizedBox(height: 52, child: FilledButton(onPressed: _busy ? null : _connect, child: _busy ? const CircularProgressIndicator() : const Text('Conectar'))),
+        const SizedBox(height: 14),
+        const Text('Usa únicamente listas y contenido que tengas autorización para reproducir.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
+      ]),
+    )),
+  );
+}
+
+class CatalogScreen extends StatefulWidget {
+  const CatalogScreen({super.key, required this.api});
+  final XtreamApi api;
+  @override
+  State<CatalogScreen> createState() => _CatalogScreenState();
+}
+
+class _CatalogScreenState extends State<CatalogScreen> {
+  int _tab = 0;
+  bool _busy = true;
+  String? _error;
+  List<dynamic> _items = [];
+  static const _actions = ['get_live_streams', 'get_vod_streams', 'get_series'];
+  static const _titles = ['TV en vivo', 'Películas', 'Series'];
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      final items = await widget.api.getItems(_actions[_tab]);
+      if (mounted) setState(() => _items = items);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    await _storage.deleteAll();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final isWide = width >= 800;
+    final wide = MediaQuery.sizeOf(context).width > 700;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('MASTER PLAYER',
-            style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.4)),
-        actions: [
-          if (isWide)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Center(child: Text('INICIO     PELÍCULAS     SERIES     TV EN VIVO')),
-            ),
-          IconButton(onPressed: () {}, icon: const Icon(Icons.account_circle_outlined)),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1100),
-          child: ListView(
-            padding: EdgeInsets.symmetric(
-              horizontal: isWide ? 36 : 20,
-              vertical: 28,
-            ),
-            children: [
-              Container(
-                padding: EdgeInsets.all(isWide ? 48 : 28),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF39265F), Color(0xFF151326), Color(0xFF10121D)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('TU ENTRETENIMIENTO COMIENZA AQUÍ',
-                        style: TextStyle(color: Color(0xFFC4B5FD), letterSpacing: 2)),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Todo lo que te gusta,\nen un solo lugar.',
-                      style: (isWide
-                              ? Theme.of(context).textTheme.displayMedium
-                              : Theme.of(context).textTheme.headlineMedium)
-                          ?.copyWith(fontWeight: FontWeight.bold, height: 1.12),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Películas, series y televisión en vivo con Master Player.',
-                      style: TextStyle(color: Color(0xFFB8B5C8), fontSize: 16),
-                    ),
-                    const SizedBox(height: 26),
-                    FilledButton.icon(
-                      onPressed: () {},
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Explorar contenido'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 34),
-              Text('Descubre Master Player',
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 18),
-              GridView.count(
-                crossAxisCount: isWide ? 3 : (width > 520 ? 2 : 1),
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: isWide ? 1.7 : 2.2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                children: const [
-                  _CategoryCard(title: 'Películas', subtitle: 'Historias para disfrutar', icon: Icons.movie_outlined),
-                  _CategoryCard(title: 'Series', subtitle: 'Tus episodios favoritos', icon: Icons.live_tv_outlined),
-                  _CategoryCard(title: 'TV en vivo', subtitle: 'Canales en directo', icon: Icons.satellite_alt_outlined),
-                ],
-              ),
-              const SizedBox(height: 28),
-              const Text(
-                'Versión inicial de la aplicación. El catálogo, las cuentas y la reproducción se conectarán en las siguientes etapas.',
-                style: TextStyle(color: Color(0xFF858397), height: 1.5),
-              ),
-            ],
-          ),
-        ),
-      ),
+      appBar: AppBar(title: const Text('MASTER PLAYER'), actions: [IconButton(tooltip: 'Desconectar', onPressed: _logout, icon: const Icon(Icons.logout))]),
+      body: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 4), child: SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 0, label: Text('TV en vivo'), icon: Icon(Icons.live_tv)),
+            ButtonSegment(value: 1, label: Text('Películas'), icon: Icon(Icons.movie)),
+            ButtonSegment(value: 2, label: Text('Series'), icon: Icon(Icons.video_library)),
+          ],
+          selected: {_tab},
+          onSelectionChanged: (v) { setState(() => _tab = v.first); _load(); },
+        )),
+        Expanded(child: _busy ? const Center(child: CircularProgressIndicator())
+          : _error != null ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
+          : _items.isEmpty ? Center(child: Text('No hay contenido disponible en ${_titles[_tab]}.'))
+          : GridView.builder(
+            padding: const EdgeInsets.all(16),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: wide ? 4 : 2, childAspectRatio: .78, crossAxisSpacing: 12, mainAxisSpacing: 12),
+            itemCount: _items.length,
+            itemBuilder: (context, index) {
+              final item = Map<String, dynamic>.from(_items[index] as Map);
+              final name = (item['name'] ?? 'Sin título').toString();
+              final image = (item['stream_icon'] ?? item['cover'] ?? '').toString();
+              return InkWell(onTap: () {
+                if (_tab == 2) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La navegación de temporadas y episodios se añadirá en la siguiente etapa.')));
+                  return;
+                }
+                final url = _tab == 0 ? widget.api.liveUrl(item) : widget.api.movieUrl(item);
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerScreen(title: name, url: url)));
+              }, child: Card(clipBehavior: Clip.antiAlias, color: const Color(0xFF171827),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: image.isNotEmpty ? Image.network(image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.movie, size: 42, color: _purple)) : const Icon(Icons.movie, size: 42, color: _purple)),
+                  Padding(padding: const EdgeInsets.all(10), child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                ]),
+              ));
+            },
+          )),
+      ]),
     );
   }
 }
 
-class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
+class PlayerScreen extends StatefulWidget {
+  const PlayerScreen({super.key, required this.title, required this.url});
   final String title;
-  final String subtitle;
-  final IconData icon;
+  final String url;
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
+  late final VideoPlayerController _controller;
+  String? _error;
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      color: const Color(0xFF151622),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: const Color(0xFFB9A2FF), size: 30),
-            const SizedBox(height: 14),
-            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 5),
-            Text(subtitle, style: const TextStyle(color: Color(0xFFAAA8B9))),
-          ],
-        ),
-      ),
-    );
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _controller.initialize().then((_) {
+      if (mounted) setState(() {});
+      _controller.play();
+    }).catchError((_) {
+      if (mounted) setState(() => _error = 'No se pudo iniciar el vídeo. Comprueba el formato y los permisos del proveedor.');
+    });
   }
+
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    body: Center(child: _error != null ? Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))
+      : _controller.value.isInitialized ? AspectRatio(aspectRatio: _controller.value.aspectRatio, child: VideoPlayer(_controller))
+      : const CircularProgressIndicator()),
+    floatingActionButton: _controller.value.isInitialized ? FloatingActionButton(onPressed: () => setState(() {
+      _controller.value.isPlaying ? _controller.pause() : _controller.play();
+    }), child: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow)) : null,
+  );
 }
