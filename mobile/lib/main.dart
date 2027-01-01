@@ -25,7 +25,55 @@ class MasterPlayerApp extends StatelessWidget {
       scaffoldBackgroundColor: const Color(0xFF080910),
       useMaterial3: true,
     ),
-    home: const LoginScreen(),
+    home: const ServerSelectionScreen(),
+  );
+}
+
+class ServerSelectionScreen extends StatelessWidget {
+  const ServerSelectionScreen({super.key});
+
+  void _selectServer(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.play_circle_fill_rounded, size: 76, color: _purple),
+          const SizedBox(height: 16),
+          const Text('MASTER PLAYER', style: TextStyle(fontSize: 27, fontWeight: FontWeight.bold, letterSpacing: 2)),
+          const SizedBox(height: 8),
+          const Text('Selecciona el servidor al que deseas conectarte', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+          const SizedBox(height: 30),
+          Card(
+            color: const Color(0xFF171827),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _selectServer(context),
+              child: const Padding(
+                padding: EdgeInsets.all(20),
+                child: Row(children: [
+                  CircleAvatar(backgroundColor: Color(0x33A78BFA), child: Icon(Icons.dns_rounded, color: _purple)),
+                  SizedBox(width: 16),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Servidor principal', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 5),
+                    Text('Proveedor Xtream Codes', style: TextStyle(color: Colors.white60)),
+                  ])),
+                  Icon(Icons.chevron_right_rounded, color: _purple, size: 30),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const Text('1 servidor disponible', style: TextStyle(color: Colors.white38, fontSize: 12)),
+        ]),
+      ),
+    )),
   );
 }
 
@@ -61,6 +109,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _connect() async {
+    if (_server.text.trim().isEmpty || _username.text.trim().isEmpty || _password.text.isEmpty) {
+      setState(() => _error = 'Completa la URL del servidor, el usuario y la contraseña.');
+      return;
+    }
     setState(() { _busy = true; _error = null; });
     try {
       final api = XtreamApi(server: _server.text.trim(), username: _username.text.trim(), password: _password.text);
@@ -82,14 +134,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Servidor principal'), leading: IconButton(
+      tooltip: 'Volver a servidores',
+      icon: const Icon(Icons.arrow_back),
+      onPressed: () => Navigator.of(context).pop(),
+    )),
     body: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 480),
       child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(28), children: [
-        const Icon(Icons.play_circle_fill_rounded, size: 66, color: _purple),
+        const Icon(Icons.dns_rounded, size: 58, color: _purple),
         const SizedBox(height: 14),
-        const Text('MASTER PLAYER', textAlign: TextAlign.center, style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, letterSpacing: 2)),
+        const Text('CONECTAR AL SERVIDOR', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 1)),
         const SizedBox(height: 8),
-        const Text('Conecta tu proveedor Xtream Codes', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
+        const Text('Introduce tus datos de acceso Xtream Codes', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)),
         const SizedBox(height: 32),
         TextField(controller: _server, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL del servidor', hintText: 'http://servidor:puerto', prefixIcon: Icon(Icons.dns_outlined), border: OutlineInputBorder())),
         const SizedBox(height: 14),
@@ -100,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 22),
         SizedBox(height: 52, child: FilledButton(onPressed: _busy ? null : _connect, child: _busy ? const CircularProgressIndicator() : const Text('Conectar'))),
         const SizedBox(height: 14),
-        const Text('Usa únicamente listas y contenido que tengas autorización para reproducir.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
+        const Text('Tus datos se guardan de forma segura en este dispositivo. Usa únicamente listas y contenido que tengas autorización para reproducir.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
       ]),
     )),
   );
@@ -139,7 +196,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Future<void> _logout() async {
     await _storage.deleteAll();
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+    Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const ServerSelectionScreen()), (_) => false);
   }
 
   @override
